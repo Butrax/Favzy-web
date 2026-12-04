@@ -644,6 +644,47 @@ function toggleListedTag(input, entry) {
 
 const renderTagSuggestions = () => renderSuggestions($('#f-tags'), $('#tag-suggestions'));
 
+// Complétion par préfixe : d'après le début du tag en cours de frappe (après la dernière virgule),
+// propose les tags existants qui commencent par les mêmes lettres (sans casse ni accents).
+// Un clic remplace le début saisi par le tag complet et prépare le tag suivant.
+const PREFIX_MAX = 8;
+
+function renderPrefix(input, container, { clear = false, after = () => {} } = {}) {
+  const parts = input.value.split(',');
+  const fragment = (parts.pop() ?? '').trim();
+  const done = new Set(parts.map(tagKey).filter(Boolean));
+  const start = fold(fragment);
+  const matches =
+    clear || !start
+      ? []
+      : [...library().index.values()]
+          .filter((entry) => !done.has(entry.key) && entry.key !== tagKey(fragment) && fold(entry.name).startsWith(start))
+          .sort(byName)
+          .slice(0, PREFIX_MAX);
+  container.replaceChildren(
+    ...matches.map((entry) =>
+      h(
+        'button',
+        {
+          class: 'tag',
+          type: 'button',
+          onclick: () => {
+            const kept = parts.map((tag) => tag.trim()).filter(Boolean);
+            input.value = [...kept, entry.name].join(', ') + ', ';
+            input.dispatchEvent(new Event('input')); // met à jour pastilles, résumé et propositions
+            input.focus();
+          },
+        },
+        // La partie déjà saisie est en gras, le reste de la proposition en normal.
+        h('strong', {}, entry.name.slice(0, fragment.length)),
+        entry.name.slice(fragment.length),
+      ),
+    ),
+  );
+  after();
+}
+const renderEditorPrefix = (clear = false) => renderPrefix($('#f-tags'), $('#prefix-suggestions'), { clear, after: syncTagHelper });
+
 // À l'ajout : proposition d'ajouter d'un clic tous les tags du favori le plus récent (date d'ajout).
 function recentTagsOffer() {
   const last = state.editingId ? null : state.bookmarks.reduce((best, b) => (!best || b.createdAt > best.createdAt ? b : best), null);
@@ -652,9 +693,16 @@ function recentTagsOffer() {
   return { last, names, missing: names.filter((name) => !typed.has(tagKey(name))) };
 }
 
+// Proposition « dernier favori » + propositions par préfixe partagent la même ligne : elle disparaît si les deux sont vides.
+function syncTagHelper() {
+  $('#recent-tags').hidden = $('#recent-btn').hidden && !$('#prefix-suggestions').childElementCount;
+}
+
 function updateRecentTags() {
   const { last, names, missing } = recentTagsOffer();
-  $('#recent-tags').hidden = missing.length === 0;
+  $('#recent-btn').hidden = missing.length === 0;
+  $('#recent-list').hidden = missing.length === 0;
+  syncTagHelper();
   if (!missing.length) return;
   const title = last.title.length > 40 ? `${last.title.slice(0, 40)}…` : last.title;
   $('#recent-list').textContent = `« ${title} » : ${names.join(', ')}`;
@@ -675,6 +723,7 @@ function openEditor(bookmark, prefill) {
   $('#edit-force').hidden = true;
   updateDuplicateWarning();
   renderTagSuggestions();
+  renderEditorPrefix(true); // les propositions n'apparaissent qu'une fois qu'on tape
   updateRecentTags();
   editor.showModal();
   if (!bookmark && prefill?.url && !prefill.title) fetchTitle({ silent: true });
@@ -751,6 +800,7 @@ $('#f-url').addEventListener('change', () => {
 });
 $('#f-tags').addEventListener('input', () => {
   renderTagSuggestions();
+  renderEditorPrefix();
   updateRecentTags();
 });
 $('#recent-btn').addEventListener('click', () => {
@@ -826,8 +876,9 @@ function renderBulk(view) {
 
 const bulkNames = () => $('#bulk-tags').value.split(',').map((tag) => tag.trim()).filter(Boolean);
 
-function updateBulk() {
+function updateBulk(clearPrefix = false) {
   renderSuggestions($('#bulk-tags'), $('#bulk-suggestions'));
+  renderPrefix($('#bulk-tags'), $('#bulk-prefix'), { clear: clearPrefix });
   const { index } = library();
   const names = bulkNames();
   const fresh = [...new Map(names.filter((name) => !index.has(tagKey(name))).map((name) => [tagKey(name), name])).values()];
@@ -846,7 +897,7 @@ function openBulk() {
   $('#bulk-info').textContent = `Les tags saisis sont ajoutés à ${n > 1 ? 'chacun des' : 'ce'} ${n > 1 ? `${n} favoris sélectionnés` : 'favori'} ; leurs autres tags ne changent pas.`;
   $('#bulk-tags').value = '';
   $('#bulk-error').hidden = true;
-  updateBulk();
+  updateBulk(true);
   bulkDialog.showModal();
   $('#bulk-tags').focus();
 }
@@ -863,7 +914,7 @@ $('#bulk-none').addEventListener('click', () => {
   render();
 });
 $('#bulk-tag').addEventListener('click', openBulk);
-$('#bulk-tags').addEventListener('input', updateBulk);
+$('#bulk-tags').addEventListener('input', () => updateBulk());
 $('#bulk-cancel').addEventListener('click', () => bulkDialog.close());
 $('#bulk-form').addEventListener('submit', async (event) => {
   event.preventDefault();

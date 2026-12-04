@@ -131,8 +131,9 @@
         <input id="f-tags" type="text" placeholder="Musique, VST, Réverbération" autocomplete="off">
       </label>
       <div id="recent-tags" class="recent-tags" hidden>
-        <button id="recent-btn" class="btn" type="button">+ Reprendre les tags du dernier favori</button>
-        <span id="recent-list" class="muted small"></span>
+        <button id="recent-btn" class="btn" type="button" hidden>+ Reprendre les tags du dernier favori</button>
+        <div id="prefix-suggestions" class="tags prefix" aria-label="Tags correspondant à la saisie" aria-live="polite"></div>
+        <span id="recent-list" class="muted small" hidden></span>
       </div>
       <div id="tag-suggestions" class="tags suggest" aria-label="Tags existants"></div>
       <label class="check"><input id="f-favorite" type="checkbox"> Favori ★</label>
@@ -170,6 +171,7 @@
         <span>Tags à ajouter (séparés par des virgules)</span>
         <input id="bulk-tags" type="text" placeholder="Musique, VST" autocomplete="off">
       </label>
+      <div id="bulk-prefix" class="tags prefix" aria-label="Tags correspondant à la saisie" aria-live="polite"></div>
       <div id="bulk-suggestions" class="tags suggest" aria-label="Tags existants"></div>
       <p id="bulk-summary" class="note"></p>
       <p id="bulk-error" class="error" role="alert" hidden></p>
