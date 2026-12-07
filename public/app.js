@@ -642,7 +642,49 @@ function toggleListedTag(input, entry) {
   input.value = parts.join(', ');
 }
 
-const renderTagSuggestions = () => renderSuggestions($('#f-tags'), $('#tag-suggestions'));
+// Suggestions contextuelles : tags fréquemment présents sur les mêmes favoris
+// que les tags déjà validés (ceux qui précèdent la dernière virgule).
+const ASSOCIATED_MAX = 8;
+function renderTagSuggestions() {
+  const input = $('#f-tags');
+  const container = $('#tag-suggestions');
+  const parts = input.value.split(',');
+  parts.pop(); // le dernier segment est encore en cours de saisie
+  const selected = new Set(parts.map(tagKey).filter(Boolean));
+  const scores = new Map();
+
+  if (selected.size) {
+    for (const bookmark of state.bookmarks) {
+      const bookmarkKeys = new Set(bookmark.tags.map(tagKey));
+      if (![...selected].some((key) => bookmarkKeys.has(key))) continue;
+      for (const key of bookmarkKeys) {
+        if (!selected.has(key)) scores.set(key, (scores.get(key) ?? 0) + 1);
+      }
+    }
+  }
+
+  const { index } = library();
+  const suggestions = [...scores]
+    .filter(([key]) => index.has(key))
+    .sort((a, b) => b[1] - a[1] || byName(index.get(a[0]), index.get(b[0])))
+    .slice(0, ASSOCIATED_MAX)
+    .map(([key]) => index.get(key));
+
+  container.replaceChildren(
+    ...suggestions.map((entry) => h('button', {
+      class: 'tag', type: 'button',
+      onclick: () => {
+        const current = input.value.split(',').map((tag) => tag.trim()).filter(Boolean);
+        if (!current.some((tag) => tagKey(tag) === entry.key)) current.push(entry.name);
+        input.value = current.join(', ') + ', ';
+        input.dispatchEvent(new Event('input'));
+        input.focus();
+      },
+    }, entry.name)),
+  );
+  container.hidden = suggestions.length === 0;
+  $('#tag-suggestions-label').hidden = suggestions.length === 0;
+}
 
 // Complétion par préfixe : d'après le début du tag en cours de frappe (après la dernière virgule),
 // propose les tags existants qui commencent par les mêmes lettres (sans casse ni accents).
