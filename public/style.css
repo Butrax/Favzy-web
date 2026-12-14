@@ -260,6 +260,8 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 .storage.full .note { color: var(--danger); }
 
 /* Gestion des fichiers de sauvegarde */
+.store-open { display: flex; align-items: center; gap: 8px; margin: 10px 0 8px; }
+.store-open input { flex: 1; min-width: 0; }
 .store-actions { margin: 8px 0 12px; }
 .store-option { display: flex; align-items: center; gap: 9px; margin: 12px 0 4px; font-size: 14px; }
 .store-option input { width: 18px; height: 18px; accent-color: var(--accent); }

@@ -208,9 +208,12 @@
 
       <h3>Fichiers de sauvegarde</h3>
       <p class="muted">Chaque fichier contient une bibliothèque indépendante, stockée dans ton dépôt GitHub.</p>
-      <label class="field"><span>Bibliothèque ouverte</span><select id="store-active"></select></label>
+      <form id="store-open-form" class="store-open" autocomplete="off">
+        <input id="store-open-name" type="text" placeholder="Ouvrir une bibliothèque" aria-label="Ouvrir une bibliothèque" list="store-open-options" maxlength="80" autocomplete="new-password" autocapitalize="off" spellcheck="false" required>
+        <datalist id="store-open-options"></datalist>
+        <button class="btn primary" type="submit">Ouvrir</button>
+      </form>
       <div class="row store-actions">
-        <button id="store-switch" class="btn primary" type="button">Ouvrir</button>
         <button id="store-delete" class="btn danger" type="button">Supprimer ce fichier</button>
       </div>
       <label class="field"><span>Fichier par défaut</span><select id="store-default"></select></label>
@@ -220,11 +223,7 @@
         <label class="field"><span>Nouvelle sauvegarde</span><input id="store-new-name" type="text" placeholder="Ex. travail.json" maxlength="80" required></label>
         <button class="btn" type="submit">Créer</button>
       </form>
-      <form id="store-hidden-form" class="row store-create">
-        <label class="field"><span>Ouvrir une bibliothèque cachée</span><input id="store-hidden-name" type="text" placeholder="Ex. .fichiersecret.json" maxlength="80" required></label>
-        <button class="btn" type="submit">Ouvrir</button>
-      </form>
-      <p class="muted small">Les fichiers dont le nom commence par un point sont cachés de la liste et ne sont jamais ouverts automatiquement.</p>
+      <p class="muted small">Les fichiers commençant par un point sont cachés des suggestions et ne sont jamais ouverts automatiquement. Saisis leur nom exact pour les ouvrir.</p>
       <p id="store-status" class="note" role="status"></p>
 
       <h3>Importer</h3>

@@ -175,16 +175,15 @@ async function refreshStores() {
 }
 
 function renderStoreSettings() {
-  const active = $('#store-active');
   const preferred = $('#store-default');
-  if (!active || !preferred) return;
-  active.replaceChildren();
+  const suggestions = $('#store-open-options');
+  if (!preferred || !suggestions) return;
+  suggestions.replaceChildren();
   preferred.replaceChildren();
   for (const file of state.stores) {
-    active.append(h('option', { value: file.name }, file.name));
+    suggestions.append(h('option', { value: file.name }));
     preferred.append(h('option', { value: file.name }, file.name));
   }
-  active.value = state.activeFile ?? '';
   const savedDefault = preference(PREF_DEFAULT, state.stores.find((file) => file.isDefault)?.name ?? '');
   preferred.value = state.stores.some((file) => file.name === savedDefault) ? savedDefault : (state.stores.find((file) => file.isDefault)?.name ?? state.stores[0]?.name ?? '');
   $('#store-last').checked = preference(PREF_USE_LAST) === 'true';
@@ -194,8 +193,7 @@ function renderStoreSettings() {
 
 async function openStore(file, { hidden = false } = {}) {
   const isHidden = file.startsWith('.');
-  if (isHidden && !hidden) throw new Error('Une bibliothèque cachée doit être ouverte manuellement');
-  if (!isHidden && !state.stores.some((item) => item.name === file)) throw new Error('Fichier de sauvegarde introuvable');
+  if (!isHidden && !state.stores.some((item) => item.name === file)) throw new Error('Bibliothèque introuvable. Vérifie le nom du fichier et son extension .json.');
   const previous = state.activeFile;
   state.activeFile = file;
   try {
@@ -1070,9 +1068,14 @@ $('#tools-btn').addEventListener('click', () => {
   tools.showModal();
 });
 $('#tools-close').addEventListener('click', () => tools.close());
-$('#store-switch').addEventListener('click', async () => {
-  const file = $('#store-active').value;
-  if (!file || file === state.activeFile) return;
+$('#store-open-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = $('#store-open-name');
+  const file = input.value.trim();
+  if (!file) return;
+  // Ne jamais conserver le nom saisi : vider le champ avant toute requête.
+  input.value = '';
+  input.blur();
   try { await openStore(file); } catch (error) { toast(error.message, true); }
 });
 $('#store-default').addEventListener('change', (event) => {
@@ -1096,20 +1099,6 @@ $('#store-create-form').addEventListener('submit', async (event) => {
     await refreshStores();
     input.value = '';
     await openStore(name);
-  } catch (error) { toast(error.message, true); }
-  finally { button.disabled = false; }
-});
-$('#store-hidden-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const input = $('#store-hidden-name');
-  const name = input.value.trim();
-  const button = event.submitter;
-  button.disabled = true;
-  try {
-    if (!name.startsWith('.')) throw new Error('Le nom doit commencer par un point');
-    if (!name.toLowerCase().endsWith('.json')) throw new Error('Le nom doit se terminer par .json');
-    await openStore(name, { hidden: true });
-    input.value = '';
   } catch (error) { toast(error.message, true); }
   finally { button.disabled = false; }
 });

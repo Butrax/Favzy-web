@@ -151,4 +151,4 @@ vercel.json   package.json   .env.example
 
 ### Bibliothèques cachées
 
-Les fichiers JSON dont le nom commence par un point (par exemple `.fichiersecret.json`) sont exclus de la liste des bibliothèques et ne peuvent pas être définis par défaut. Pour en ouvrir un, saisir son nom exact dans « Ouvrir une bibliothèque cachée » dans les paramètres. Leur ouverture manuelle ne modifie pas la préférence « dernière bibliothèque ouverte ».
+Les fichiers JSON dont le nom commence par un point (par exemple `.fichiersecret.json`) sont exclus de la liste des bibliothèques et ne peuvent pas être définis par défaut. Pour en ouvrir un, saisir son nom exact dans le champ « Ouvrir une bibliothèque » dans les paramètres. Ce même champ permet aussi d'ouvrir une bibliothèque normale ; les bibliothèques normales sont proposées en suggestions, jamais les bibliothèques cachées. Le champ est vidé dès la validation et ne conserve pas le nom saisi. Leur ouverture manuelle ne modifie pas la préférence « dernière bibliothèque ouverte ».
