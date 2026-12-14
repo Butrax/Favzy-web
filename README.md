@@ -148,3 +148,7 @@ vercel.json   package.json   .env.example
 ```
 
 `public/tagnav.js` est le moteur de navigation par tags : un module pur (sans DOM ni réseau) qui calcule, à partir des favoris et de la sélection, les résultats, les tags disponibles et les compteurs.
+
+### Bibliothèques cachées
+
+Les fichiers JSON dont le nom commence par un point (par exemple `.fichiersecret.json`) sont exclus de la liste des bibliothèques et ne peuvent pas être définis par défaut. Pour en ouvrir un, saisir son nom exact dans « Ouvrir une bibliothèque cachée » dans les paramètres. Leur ouverture manuelle ne modifie pas la préférence « dernière bibliothèque ouverte ».

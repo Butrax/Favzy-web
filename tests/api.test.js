@@ -158,6 +158,19 @@ describe('marque-pages', () => {
     assert.deepEqual(res.json.files.map((file) => file.name), ['autre.json']);
   });
 
+  test('bibliothèques cachées : accessibles par nom, absentes de la liste et non sélectionnables par défaut', async () => {
+    const cookie = session();
+    let res = await call(bookmarks, { method: 'POST', cookie, body: { op: 'createStore', name: '.fichiersecret.json' } });
+    assert.equal(res.status, 201);
+    res = await call(bookmarks, { cookie, url: '/api/bookmarks?op=files' });
+    assert.deepEqual(res.json.files.map((file) => file.name), ['bookmarks.json']);
+    res = await call(bookmarks, { cookie, url: '/api/bookmarks?file=.fichiersecret.json' });
+    assert.equal(res.status, 200);
+    res = await call(bookmarks, { method: 'POST', cookie, body: { op: 'add', file: '.fichiersecret.json', bookmark: { url: 'https://secret.example' } } });
+    assert.equal(res.status, 200);
+    assert.equal(extraStores.get('.fichiersecret.json') !== undefined, true);
+  });
+
   test('nom de fichier de sauvegarde : refuse les chemins', async () => {
     const res = await call(bookmarks, { cookie: session(), url: '/api/bookmarks?file=..%2Fsecret.json' });
     assert.equal(res.status, 400);

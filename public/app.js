@@ -188,17 +188,19 @@ function renderStoreSettings() {
   const savedDefault = preference(PREF_DEFAULT, state.stores.find((file) => file.isDefault)?.name ?? '');
   preferred.value = state.stores.some((file) => file.name === savedDefault) ? savedDefault : (state.stores.find((file) => file.isDefault)?.name ?? state.stores[0]?.name ?? '');
   $('#store-last').checked = preference(PREF_USE_LAST) === 'true';
-  $('#store-delete').disabled = state.stores.length <= 1;
+  $('#store-delete').disabled = state.stores.length <= 1 && !state.activeFile?.startsWith('.');
   $('#store-status').textContent = state.activeFile ? `Fichier actuellement ouvert : ${state.activeFile}` : '';
 }
 
-async function openStore(file) {
-  if (!state.stores.some((item) => item.name === file)) throw new Error('Fichier de sauvegarde introuvable');
+async function openStore(file, { hidden = false } = {}) {
+  const isHidden = file.startsWith('.');
+  if (isHidden && !hidden) throw new Error('Une bibliothèque cachée doit être ouverte manuellement');
+  if (!isHidden && !state.stores.some((item) => item.name === file)) throw new Error('Fichier de sauvegarde introuvable');
   const previous = state.activeFile;
   state.activeFile = file;
   try {
     applyData(await api('/api/bookmarks'));
-    setPreference(PREF_LAST, file);
+    if (!isHidden) setPreference(PREF_LAST, file);
     state.picked.clear();
     state.selected = [];
     render();
@@ -216,7 +218,7 @@ async function loadAll() {
   const fallback = files.find((file) => file.isDefault)?.name ?? files[0].name;
   const useLast = preference(PREF_USE_LAST) === 'true';
   const wanted = useLast ? preference(PREF_LAST, fallback) : preference(PREF_DEFAULT, fallback);
-  state.activeFile = files.some((file) => file.name === wanted) ? wanted : fallback;
+  state.activeFile = files.some((file) => file.name === wanted && !file.name.startsWith('.')) ? wanted : fallback;
   applyData(await api('/api/bookmarks'));
   setPreference(PREF_LAST, state.activeFile);
   showApp();
@@ -1097,9 +1099,23 @@ $('#store-create-form').addEventListener('submit', async (event) => {
   } catch (error) { toast(error.message, true); }
   finally { button.disabled = false; }
 });
+$('#store-hidden-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = $('#store-hidden-name');
+  const name = input.value.trim();
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    if (!name.startsWith('.')) throw new Error('Le nom doit commencer par un point');
+    if (!name.toLowerCase().endsWith('.json')) throw new Error('Le nom doit se terminer par .json');
+    await openStore(name, { hidden: true });
+    input.value = '';
+  } catch (error) { toast(error.message, true); }
+  finally { button.disabled = false; }
+});
 $('#store-delete').addEventListener('click', async () => {
   const file = state.activeFile;
-  if (!file || state.stores.length <= 1) return;
+  if (!file || (state.stores.length <= 1 && !file.startsWith('.'))) return;
   if (!confirm(`Supprimer définitivement « ${file} » ? Cette action ne peut pas être annulée.`)) return;
   const next = state.stores.find((item) => item.name !== file)?.name;
   try {

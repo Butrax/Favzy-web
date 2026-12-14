@@ -32,7 +32,7 @@ function contentsPath(path) {
 
 export function validateStoreName(name) {
   const value = String(name ?? '').trim();
-  if (!/^[\p{L}\p{N} _.-]{1,80}\.json$/iu.test(value) || value === '.json' || value.startsWith('.')) {
+  if (!/^(?:[\p{L}\p{N} _-][\p{L}\p{N} _.-]{0,79}|\.[\p{L}\p{N} _-][\p{L}\p{N} _.-]{0,78})\.json$/iu.test(value) || value === '.json') {
     throw new HttpError(400, 'Nom de sauvegarde invalide (utilise un nom simple terminé par .json)');
   }
   return value;
@@ -163,7 +163,7 @@ export async function listStores() {
   if (result.status === 404) return [{ name: defaultFile, isDefault: true }];
   if (!result.ok) throw githubError(result.status, 'liste des sauvegardes');
   const files = Array.isArray(result.payload) ? result.payload : [result.payload];
-  const stores = files.filter((item) => item.type === 'file' && item.name?.toLowerCase().endsWith('.json'))
+  const stores = files.filter((item) => item.type === 'file' && item.name?.toLowerCase().endsWith('.json') && !item.name.startsWith('.'))
     .map((item) => ({ name: item.name, size: item.size ?? 0, isDefault: item.name === defaultFile }))
     .sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
   if (!stores.length) return [{ name: defaultFile, isDefault: true }];
@@ -185,7 +185,7 @@ export async function deleteStore(name) {
   const file = validateStoreName(name);
   const { repo, token, branch, directory, defaultFile } = config();
   const stores = await listStores();
-  if (stores.length <= 1 && stores[0]?.name === defaultFile) throw new HttpError(400, 'Impossible de supprimer la dernière sauvegarde');
+  if (file === defaultFile && stores.length <= 1 && stores[0]?.name === defaultFile) throw new HttpError(400, 'Impossible de supprimer la dernière sauvegarde');
   const path = `${directory ? `${directory}/` : ''}${file}`;
   const current = await github('GET', `/repos/${repo}/contents/${contentsPath(path)}?ref=${encodeURIComponent(branch)}`, token);
   if (!current.ok) throw current.status === 404 ? new HttpError(404, 'Sauvegarde introuvable') : githubError(current.status, 'lecture avant suppression');

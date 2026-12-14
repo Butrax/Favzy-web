@@ -220,6 +220,11 @@
         <label class="field"><span>Nouvelle sauvegarde</span><input id="store-new-name" type="text" placeholder="Ex. travail.json" maxlength="80" required></label>
         <button class="btn" type="submit">Créer</button>
       </form>
+      <form id="store-hidden-form" class="row store-create">
+        <label class="field"><span>Ouvrir une bibliothèque cachée</span><input id="store-hidden-name" type="text" placeholder="Ex. .fichiersecret.json" maxlength="80" required></label>
+        <button class="btn" type="submit">Ouvrir</button>
+      </form>
+      <p class="muted small">Les fichiers dont le nom commence par un point sont cachés de la liste et ne sont jamais ouverts automatiquement.</p>
       <p id="store-status" class="note" role="status"></p>
 
       <h3>Importer</h3>
