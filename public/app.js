@@ -18,6 +18,8 @@ const state = {
   selecting: false, // mode « sélection » pour les actions groupées
   picked: new Set(), // ids des favoris cochés
   lastPicked: null, // dernier favori coché (Maj+clic = plage)
+  activeFile: null,
+  stores: [],
 };
 let visibleIds = []; // ids des favoris affichés, dans l'ordre
 
@@ -87,6 +89,12 @@ class ApiError extends Error {
 }
 
 async function api(path, { method = 'GET', body } = {}) {
+  if (path === '/api/bookmarks' && method === 'GET' && state.activeFile) {
+    path += `?file=${encodeURIComponent(state.activeFile)}`;
+  }
+  if (path === '/api/bookmarks' && method === 'POST' && body && !['createStore', 'deleteStore'].includes(body.op) && state.activeFile) {
+    body = { ...body, file: state.activeFile };
+  }
   const response = await fetch(path, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
@@ -149,9 +157,70 @@ function showApp() {
   $('#app').hidden = false;
 }
 
+const PREF_DEFAULT = 'favzy.defaultFile';
+const PREF_LAST = 'favzy.lastFile';
+const PREF_USE_LAST = 'favzy.useLastFile';
+function preference(key, fallback = '') {
+  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+}
+function setPreference(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* préférences locales indisponibles */ }
+}
+
+async function refreshStores() {
+  const result = await api('/api/bookmarks?op=files');
+  state.stores = result.files ?? [];
+  renderStoreSettings();
+  return state.stores;
+}
+
+function renderStoreSettings() {
+  const active = $('#store-active');
+  const preferred = $('#store-default');
+  if (!active || !preferred) return;
+  active.replaceChildren();
+  preferred.replaceChildren();
+  for (const file of state.stores) {
+    active.append(h('option', { value: file.name }, file.name));
+    preferred.append(h('option', { value: file.name }, file.name));
+  }
+  active.value = state.activeFile ?? '';
+  const savedDefault = preference(PREF_DEFAULT, state.stores.find((file) => file.isDefault)?.name ?? '');
+  preferred.value = state.stores.some((file) => file.name === savedDefault) ? savedDefault : (state.stores.find((file) => file.isDefault)?.name ?? state.stores[0]?.name ?? '');
+  $('#store-last').checked = preference(PREF_USE_LAST) === 'true';
+  $('#store-delete').disabled = state.stores.length <= 1;
+  $('#store-status').textContent = state.activeFile ? `Fichier actuellement ouvert : ${state.activeFile}` : '';
+}
+
+async function openStore(file) {
+  if (!state.stores.some((item) => item.name === file)) throw new Error('Fichier de sauvegarde introuvable');
+  const previous = state.activeFile;
+  state.activeFile = file;
+  try {
+    applyData(await api('/api/bookmarks'));
+    setPreference(PREF_LAST, file);
+    state.picked.clear();
+    state.selected = [];
+    render();
+    renderStoreSettings();
+    toast(`Sauvegarde ouverte : ${file}`);
+  } catch (error) {
+    state.activeFile = previous;
+    throw error;
+  }
+}
+
 async function loadAll() {
+  const files = await refreshStores();
+  if (!files.length) throw new Error('Aucun fichier de sauvegarde disponible');
+  const fallback = files.find((file) => file.isDefault)?.name ?? files[0].name;
+  const useLast = preference(PREF_USE_LAST) === 'true';
+  const wanted = useLast ? preference(PREF_LAST, fallback) : preference(PREF_DEFAULT, fallback);
+  state.activeFile = files.some((file) => file.name === wanted) ? wanted : fallback;
   applyData(await api('/api/bookmarks'));
+  setPreference(PREF_LAST, state.activeFile);
   showApp();
+  renderStoreSettings();
   render();
   if (incoming) {
     const link = incoming;
@@ -999,6 +1068,49 @@ $('#tools-btn').addEventListener('click', () => {
   tools.showModal();
 });
 $('#tools-close').addEventListener('click', () => tools.close());
+$('#store-switch').addEventListener('click', async () => {
+  const file = $('#store-active').value;
+  if (!file || file === state.activeFile) return;
+  try { await openStore(file); } catch (error) { toast(error.message, true); }
+});
+$('#store-default').addEventListener('change', (event) => {
+  setPreference(PREF_DEFAULT, event.target.value);
+  toast(`Fichier par défaut : ${event.target.value}`);
+});
+$('#store-last').addEventListener('change', (event) => {
+  setPreference(PREF_USE_LAST, String(event.target.checked));
+  toast(event.target.checked ? 'Le dernier fichier ouvert sera utilisé au prochain démarrage' : 'Le fichier par défaut sera utilisé au prochain démarrage');
+});
+$('#store-create-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = $('#store-new-name');
+  let name = input.value.trim();
+  if (!name) return;
+  if (!name.toLowerCase().endsWith('.json')) name += '.json';
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    await api('/api/bookmarks', { method: 'POST', body: { op: 'createStore', name } });
+    await refreshStores();
+    input.value = '';
+    await openStore(name);
+  } catch (error) { toast(error.message, true); }
+  finally { button.disabled = false; }
+});
+$('#store-delete').addEventListener('click', async () => {
+  const file = state.activeFile;
+  if (!file || state.stores.length <= 1) return;
+  if (!confirm(`Supprimer définitivement « ${file} » ? Cette action ne peut pas être annulée.`)) return;
+  const next = state.stores.find((item) => item.name !== file)?.name;
+  try {
+    await api('/api/bookmarks', { method: 'POST', body: { op: 'deleteStore', name: file } });
+    await refreshStores();
+    if (preference(PREF_DEFAULT) === file) setPreference(PREF_DEFAULT, next);
+    if (preference(PREF_LAST) === file) setPreference(PREF_LAST, next);
+    await openStore(next);
+    toast(`Sauvegarde supprimée : ${file}`);
+  } catch (error) { toast(error.message, true); }
+});
 $('#bookmarklet').addEventListener('click', (event) => {
   event.preventDefault();
   toast('Glisse ce bouton dans ta barre de favoris');

@@ -204,7 +204,23 @@
   <!-- Outils -->
   <dialog id="tools-dialog">
     <div class="dialog-body">
-      <h2>Outils</h2>
+      <h2>Paramètres et outils</h2>
+
+      <h3>Fichiers de sauvegarde</h3>
+      <p class="muted">Chaque fichier contient une bibliothèque indépendante, stockée dans ton dépôt GitHub.</p>
+      <label class="field"><span>Bibliothèque ouverte</span><select id="store-active"></select></label>
+      <div class="row store-actions">
+        <button id="store-switch" class="btn primary" type="button">Ouvrir</button>
+        <button id="store-delete" class="btn danger" type="button">Supprimer ce fichier</button>
+      </div>
+      <label class="field"><span>Fichier par défaut</span><select id="store-default"></select></label>
+      <label class="store-option"><input id="store-last" type="checkbox"> Ouvrir automatiquement le dernier fichier utilisé</label>
+      <p class="muted small">Si cette option est activée, elle est prioritaire sur le fichier par défaut.</p>
+      <form id="store-create-form" class="row store-create">
+        <label class="field"><span>Nouvelle sauvegarde</span><input id="store-new-name" type="text" placeholder="Ex. travail.json" maxlength="80" required></label>
+        <button class="btn" type="submit">Créer</button>
+      </form>
+      <p id="store-status" class="note" role="status"></p>
 
       <h3>Importer</h3>
       <p class="muted">Fichier HTML exporté depuis Chrome, Firefox, Edge ou Safari — ou un export JSON de Favzy. Les doublons sont ignorés. Les dossiers du navigateur ne sont pas conservés : seuls les tags le sont.</p>

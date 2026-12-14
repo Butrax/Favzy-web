@@ -1,6 +1,5 @@
-// Stockage : un unique fichier JSON dans un dépôt GitHub privé, via l'API Contents.
-// Chaque écriture = un commit (historique gratuit). Le sha du fichier sert de verrou
-// optimiste : en cas de conflit, on relit, on rejoue la modification et on réessaie.
+// Stockage : plusieurs fichiers JSON dans un dépôt GitHub privé, via l'API Contents.
+// Chaque écriture = un commit (historique gratuit). Le sha du fichier sert de verrou optimiste.
 import { env } from './auth.js';
 import { HttpError } from './http.js';
 
@@ -15,12 +14,28 @@ export function storageInfo(data) {
 }
 
 function config() {
+  const path = process.env.GITHUB_FILE || 'bookmarks.json';
+  const slash = path.lastIndexOf('/');
   return {
-    repo: env('GITHUB_REPO'), // « utilisateur/favzy-stock »
+    repo: env('GITHUB_REPO'),
     token: env('GITHUB_TOKEN'),
     branch: process.env.GITHUB_BRANCH || 'main',
-    path: process.env.GITHUB_FILE || 'bookmarks.json',
+    path,
+    directory: slash < 0 ? '' : path.slice(0, slash),
+    defaultFile: slash < 0 ? path : path.slice(slash + 1),
   };
+}
+
+function contentsPath(path) {
+  return path.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+}
+
+export function validateStoreName(name) {
+  const value = String(name ?? '').trim();
+  if (!/^[\p{L}\p{N} _.-]{1,80}\.json$/iu.test(value) || value === '.json' || value.startsWith('.')) {
+    throw new HttpError(400, 'Nom de sauvegarde invalide (utilise un nom simple terminé par .json)');
+  }
+  return value;
 }
 
 async function github(method, url, token, body) {
@@ -82,9 +97,10 @@ export function serialize(data) {
   return `{\n  "version": 2,\n  "primaryTags": ${JSON.stringify(data.primaryTags ?? [])},\n  "bookmarks": ${body}\n}\n`;
 }
 
-export async function readStore() {
-  const { repo, token, branch, path } = config();
-  const result = await github('GET', `/repos/${repo}/contents/${encodeURI(path)}?ref=${encodeURIComponent(branch)}`, token);
+export async function readStore(file = null) {
+  const { repo, token, branch, path: defaultPath, directory, defaultFile } = config();
+  const path = file ? `${directory ? `${directory}/` : ''}${validateStoreName(file)}` : defaultPath;
+  const result = await github('GET', `/repos/${repo}/contents/${contentsPath(path)}?ref=${encodeURIComponent(branch)}`, token);
   if (result.status === 404) {
     // Fichier absent (normal au premier lancement) ou dépôt inaccessible : on départage.
     const repoCheck = await github('GET', `/repos/${repo}`, token);
@@ -97,9 +113,10 @@ export async function readStore() {
   return { data: parseData(Buffer.from(content, 'base64').toString('utf8')), sha };
 }
 
-async function writeStore(data, sha, message) {
-  const { repo, token, branch, path } = config();
-  const result = await github('PUT', `/repos/${repo}/contents/${encodeURI(path)}`, token, {
+async function writeStore(data, sha, message, file = null) {
+  const { repo, token, branch, path: defaultPath, directory } = config();
+  const path = file ? `${directory ? `${directory}/` : ''}${validateStoreName(file)}` : defaultPath;
+  const result = await github('PUT', `/repos/${repo}/contents/${contentsPath(path)}`, token, {
     message,
     content: Buffer.from(serialize(data), 'utf8').toString('base64'),
     branch,
@@ -113,9 +130,9 @@ async function writeStore(data, sha, message) {
 
 // Lit le fichier, applique `change(data)` (qui peut lancer une HttpError), écrit le résultat.
 // En cas de conflit d'écriture, recommence à partir de la version la plus récente.
-export async function mutate(change, message, attempts = 4) {
+export async function mutate(change, message, attempts = 4, file = null) {
   for (let attempt = 1; attempt <= attempts; attempt++) {
-    const { data, sha } = await readStore();
+    const { data, sha } = await readStore(file);
     const before = serialize(data);
     const result = change(data);
     const after = serialize(data);
@@ -126,7 +143,7 @@ export async function mutate(change, message, attempts = 4) {
       throw new HttpError(413, 'Stockage plein (1 Mo atteint) : supprime des favoris ou exporte-les avant d\u2019en ajouter');
     }
     try {
-      await writeStore(data, sha, message);
+      await writeStore(data, sha, message, file);
       return { data, result };
     } catch (error) {
       if (!error.conflict || attempt === attempts) {
@@ -134,4 +151,47 @@ export async function mutate(change, message, attempts = 4) {
       }
     }
   }
+}
+
+
+// Liste les sauvegardes JSON situées dans le même dossier que GITHUB_FILE.
+export async function listStores() {
+  const { repo, token, branch, directory, defaultFile } = config();
+  const path = directory ? contentsPath(directory) : '';
+  const endpoint = `/repos/${repo}/contents${path ? `/${path}` : ''}?ref=${encodeURIComponent(branch)}`;
+  const result = await github('GET', endpoint, token);
+  if (result.status === 404) return [{ name: defaultFile, isDefault: true }];
+  if (!result.ok) throw githubError(result.status, 'liste des sauvegardes');
+  const files = Array.isArray(result.payload) ? result.payload : [result.payload];
+  const stores = files.filter((item) => item.type === 'file' && item.name?.toLowerCase().endsWith('.json'))
+    .map((item) => ({ name: item.name, size: item.size ?? 0, isDefault: item.name === defaultFile }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
+  if (!stores.length) return [{ name: defaultFile, isDefault: true }];
+  return stores;
+}
+
+export async function createStore(name) {
+  const file = validateStoreName(name);
+  const { repo, token, branch, directory } = config();
+  const path = `${directory ? `${directory}/` : ''}${file}`;
+  const result = await github('GET', `/repos/${repo}/contents/${contentsPath(path)}?ref=${encodeURIComponent(branch)}`, token);
+  if (result.ok) throw new HttpError(409, 'Une sauvegarde portant ce nom existe déjà');
+  if (result.status !== 404) throw githubError(result.status, 'vérification de la sauvegarde');
+  await writeStore(emptyData(), null, `Création de la sauvegarde ${file}`, file);
+  return { name: file };
+}
+
+export async function deleteStore(name) {
+  const file = validateStoreName(name);
+  const { repo, token, branch, directory, defaultFile } = config();
+  const stores = await listStores();
+  if (stores.length <= 1 && stores[0]?.name === defaultFile) throw new HttpError(400, 'Impossible de supprimer la dernière sauvegarde');
+  const path = `${directory ? `${directory}/` : ''}${file}`;
+  const current = await github('GET', `/repos/${repo}/contents/${contentsPath(path)}?ref=${encodeURIComponent(branch)}`, token);
+  if (!current.ok) throw current.status === 404 ? new HttpError(404, 'Sauvegarde introuvable') : githubError(current.status, 'lecture avant suppression');
+  const result = await github('DELETE', `/repos/${repo}/contents/${contentsPath(path)}`, token, {
+    message: `Suppression de la sauvegarde ${file}`, sha: current.payload.sha, branch,
+  });
+  if (!result.ok) throw githubError(result.status, 'suppression de la sauvegarde');
+  return { name: file, wasDefault: file === defaultFile };
 }

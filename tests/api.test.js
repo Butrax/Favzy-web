@@ -16,7 +16,8 @@ const { isPrivateIp, extractMeta } = await import('../api/_lib/safe-fetch.js');
 const { normalizeUrl } = await import('../api/_lib/bookmarks.js');
 
 // --- GitHub simulé -----------------------------------------------------------------
-let store; // { text, sha } ou null (fichier absent)
+let store; // fichier historique bookmarks.json
+let extraStores = new Map(); // autres fichiers JSON
 let beforePut; // hook pour simuler une écriture concurrente
 let repoExists;
 let counter;
@@ -25,17 +26,32 @@ function fakeFetch(url, init = {}) {
   const { pathname } = new URL(url);
   const json = (status, body) => new Response(JSON.stringify(body), { status });
   if (pathname === '/repos/moi/favzy-stock') return json(repoExists ? 200 : 404, {});
-  if (pathname === '/repos/moi/favzy-stock/contents/bookmarks.json') {
+  if (pathname === '/repos/moi/favzy-stock/contents') {
     if (init.method === 'GET') {
-      if (!store) return json(404, { message: 'Not Found' });
-      return json(200, { content: Buffer.from(store.text).toString('base64') + '\n', encoding: 'base64', sha: store.sha });
+      const files = [...(store ? [{ name: 'bookmarks.json', type: 'file', size: store.text.length }] : []), ...[...extraStores].map(([name, item]) => ({ name, type: 'file', size: item.text.length }))];
+      return json(200, files);
+    }
+  }
+  if (pathname.startsWith('/repos/moi/favzy-stock/contents/')) {
+    const name = decodeURIComponent(pathname.split('/').pop());
+    let current = name === 'bookmarks.json' ? store : extraStores.get(name);
+    if (init.method === 'GET') {
+      if (!current) return json(404, { message: 'Not Found' });
+      return json(200, { content: Buffer.from(current.text).toString('base64') + '\n', encoding: 'base64', sha: current.sha });
     }
     if (init.method === 'PUT') {
       beforePut?.();
+      current = name === 'bookmarks.json' ? store : extraStores.get(name);
       const body = JSON.parse(init.body);
-      if ((store?.sha ?? undefined) !== body.sha) return json(store ? 409 : 422, { message: 'conflict' });
-      store = { text: Buffer.from(body.content, 'base64').toString('utf8'), sha: `sha${++counter}` };
-      return json(200, { content: { sha: store.sha } });
+      if ((current?.sha ?? undefined) !== body.sha) return json(current ? 409 : 422, { message: 'conflict' });
+      const next = { text: Buffer.from(body.content, 'base64').toString('utf8'), sha: `sha${++counter}` };
+      if (name === 'bookmarks.json') store = next; else extraStores.set(name, next);
+      return json(200, { content: { sha: next.sha } });
+    }
+    if (init.method === 'DELETE') {
+      if (!current || current.sha !== JSON.parse(init.body).sha) return json(409, { message: 'conflict' });
+      if (name === 'bookmarks.json') store = null; else extraStores.delete(name);
+      return json(200, {});
     }
   }
   return json(500, { message: `inattendu : ${init.method} ${pathname}` });
@@ -61,6 +77,7 @@ const saved = () => JSON.parse(store.text).bookmarks;
 
 beforeEach(() => {
   store = null;
+  extraStores = new Map();
   beforePut = null;
   repoExists = true;
   counter = 0;
@@ -112,6 +129,38 @@ describe('marque-pages', () => {
     assert.deepEqual(res.json.primaryTags, []);
     assert.equal(res.json.storage.limit, 1_000_000);
     assert.ok(res.json.storage.bytes > 0 && res.json.storage.bytes < 200);
+  });
+
+  test('plusieurs fichiers : création, lecture isolée, liste et suppression', async () => {
+    const cookie = session();
+    let res = await call(bookmarks, { cookie, url: '/api/bookmarks?op=files' });
+    assert.deepEqual(res.json.files.map((file) => file.name), ['bookmarks.json']);
+    res = await call(bookmarks, { method: 'POST', cookie, body: { op: 'createStore', name: 'travail.json' } });
+    assert.equal(res.status, 201);
+    assert.equal(res.json.file.name, 'travail.json');
+    res = await call(bookmarks, { method: 'POST', cookie, body: { op: 'add', file: 'travail.json', bookmark: { url: 'https://travail.example' } } });
+    assert.equal(res.status, 200);
+    res = await call(bookmarks, { cookie, url: '/api/bookmarks?file=travail.json' });
+    assert.equal(res.json.bookmarks.length, 1);
+    res = await call(bookmarks, { cookie });
+    assert.equal(res.json.bookmarks.length, 0, 'le fichier historique reste indépendant');
+    res = await call(bookmarks, { method: 'POST', cookie, body: { op: 'deleteStore', name: 'travail.json' } });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.files.length, 1);
+  });
+
+  test('suppression du fichier historique : ne recrée pas une entrée fantôme', async () => {
+    const cookie = session();
+    await call(bookmarks, { method: 'POST', cookie, body: { op: 'add', bookmark: { url: 'https://historique.example' } } });
+    await call(bookmarks, { method: 'POST', cookie, body: { op: 'createStore', name: 'autre.json' } });
+    const res = await call(bookmarks, { method: 'POST', cookie, body: { op: 'deleteStore', name: 'bookmarks.json' } });
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.json.files.map((file) => file.name), ['autre.json']);
+  });
+
+  test('nom de fichier de sauvegarde : refuse les chemins', async () => {
+    const res = await call(bookmarks, { cookie: session(), url: '/api/bookmarks?file=..%2Fsecret.json' });
+    assert.equal(res.status, 400);
   });
 
   test('erreur claire quand le dépôt est inaccessible', async () => {

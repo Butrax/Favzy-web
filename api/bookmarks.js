@@ -1,6 +1,6 @@
 import { requireAuth } from './_lib/auth.js';
 import { addBookmark, addTagsToBookmarks, deleteBookmark, importBookmarks, renameTag, setPrimaryTags, updateBookmark } from './_lib/bookmarks.js';
-import { mutate, readStore, storageInfo } from './_lib/github.js';
+import { createStore, deleteStore, listStores, mutate, readStore, storageInfo } from './_lib/github.js';
 import { HttpError, readJson, send, sendError, sameOrigin } from './_lib/http.js';
 
 const short = (text) => String(text ?? '').slice(0, 60);
@@ -10,8 +10,11 @@ export default async function handler(req, res) {
     if (!requireAuth(req, res)) return;
 
     if (req.method === 'GET') {
-      const { data } = await readStore();
-      return send(res, 200, { bookmarks: data.bookmarks, primaryTags: data.primaryTags, storage: storageInfo(data) });
+      const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+      if (url.searchParams.get('op') === 'files') return send(res, 200, { files: await listStores() });
+      const file = url.searchParams.get('file') || null;
+      const { data } = await readStore(file);
+      return send(res, 200, { file, bookmarks: data.bookmarks, primaryTags: data.primaryTags, storage: storageInfo(data) });
     }
 
     if (req.method !== 'POST') {
@@ -21,6 +24,10 @@ export default async function handler(req, res) {
     if (!sameOrigin(req)) throw new HttpError(403, 'Origine refusée');
 
     const body = await readJson(req);
+    if (body.op === 'createStore') return send(res, 201, { file: await createStore(body.name), files: await listStores() });
+    if (body.op === 'deleteStore') return send(res, 200, { deleted: await deleteStore(body.name), files: await listStores() });
+
+    const file = typeof body.file === 'string' ? body.file : null;
     const force = body.force === true;
     let message;
     let change;
@@ -63,9 +70,9 @@ export default async function handler(req, res) {
         throw new HttpError(400, 'Opération inconnue');
     }
 
-    const { data, result } = await mutate(change, message);
+    const { data, result } = await mutate(change, message, 4, file);
     const extra = ['import', 'renameTag', 'addTags'].includes(body.op) ? result : {};
-    send(res, 200, { bookmarks: data.bookmarks, primaryTags: data.primaryTags, storage: storageInfo(data), ...extra });
+    send(res, 200, { file, bookmarks: data.bookmarks, primaryTags: data.primaryTags, storage: storageInfo(data), ...extra });
   } catch (error) {
     sendError(res, error);
   }

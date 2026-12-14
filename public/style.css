@@ -258,3 +258,11 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 .storage.full .storage-fill { background: var(--danger); }
 .storage .note { margin: 6px 0 0; }
 .storage.full .note { color: var(--danger); }
+
+/* Gestion des fichiers de sauvegarde */
+.store-actions { margin: 8px 0 12px; }
+.store-option { display: flex; align-items: center; gap: 9px; margin: 12px 0 4px; font-size: 14px; }
+.store-option input { width: 18px; height: 18px; accent-color: var(--accent); }
+.store-create { align-items: end; margin-top: 12px; }
+.store-create .field { flex: 1; min-width: 180px; }
+.store-create .btn { flex: none; }

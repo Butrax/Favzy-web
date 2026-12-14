@@ -2,14 +2,14 @@
 
 **Favzy** est un gestionnaire de marque-pages personnel : protégé par mot de passe, accessible depuis n'importe quel appareil, **sans base de données**.
 
-- Les marque-pages vivent dans **un seul fichier JSON** (`bookmarks.json`) d'un **dépôt GitHub privé** (`favzy-stock`). Chaque modification est un commit : tu as gratuitement l'historique complet et un « annuler » (`git revert`).
+- Les marque-pages vivent dans **plusieurs fichiers JSON** d'un **dépôt GitHub privé** (`favzy-stock`). Chaque fichier est une bibliothèque indépendante. Chaque modification est un commit : tu as gratuitement l'historique complet et un « annuler » (`git revert`).
 - L'application (`favzy-web`) est un site statique + 4 petites fonctions Vercel. Aucune dépendance npm.
 - Le mot de passe et les clés ne sont que dans les **variables d'environnement Vercel**, jamais dans un dépôt.
 - La navigation est **100 % locale et déterministe** : aucune IA, aucun appel externe, aucun service tiers.
 
 ```
 Navigateur ──► Vercel (favzy-web) ──► API GitHub ──► dépôt privé favzy-stock
-               pages + /api/*          token limité     bookmarks.json
+               pages + /api/*          token limité     fichiers JSON
 ```
 
 ## Mise en place (≈ 10 minutes)
@@ -48,6 +48,16 @@ Project → **Settings → Environment Variables**, puis redéploie :
 Si une variable manque, la page de connexion affiche précisément laquelle.
 
 ## Utilisation
+
+### Gérer plusieurs fichiers de sauvegarde
+Dans **⚙ → Paramètres et outils → Fichiers de sauvegarde** :
+- **Bibliothèque ouverte** : sélectionner un fichier puis cliquer sur Ouvrir. Chaque fichier conserve ses propres favoris et tags.
+- **Nouvelle sauvegarde** : créer un nouveau fichier JSON vide. Le nom `.json` est ajouté automatiquement si nécessaire.
+- **Supprimer ce fichier** : suppression confirmée, impossible de supprimer la dernière sauvegarde.
+- **Fichier par défaut** : choisir la bibliothèque chargée automatiquement à l'ouverture.
+- **Ouvrir automatiquement le dernier fichier utilisé** : cette option prend la priorité sur le fichier par défaut.
+
+Les préférences de démarrage (fichier par défaut, dernier fichier et option associée) sont conservées dans le stockage local du navigateur. Les fichiers de données eux-mêmes sont stockés dans le même dossier GitHub que `GITHUB_FILE`.
 
 ### Navigation par tags (il n'y a plus de dossiers)
 Chaque favori porte des **tags**. Certains sont **principaux** (les grandes catégories : Musique, Informatique, Sport…), tous les autres sont **secondaires**.
@@ -106,7 +116,7 @@ Les tags se comparent sans tenir compte de la casse. **Migration** : un fichier 
 npm i -g vercel
 cp .env.example .env.local     # puis remplis les valeurs
 vercel dev                     # http://localhost:3000
-npm test                       # 47 tests (API avec GitHub simulé + moteur de tags), aucun réseau
+npm test                       # 49 tests (API avec GitHub simulé + moteur de tags), aucun réseau
 ```
 
 ## Sécurité : ce qui est fait, et les limites
